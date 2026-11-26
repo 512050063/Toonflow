@@ -59,6 +59,19 @@
                 <icon-search :size="18" aria-hidden="true" />
               </el-button>
             </el-tooltip>
+            <el-dropdown trigger="click" placement="top" :disabled="!canvasPanelRef?.canvasReady || settingsVisible" @command="addCreationNode">
+              <el-button class="toolButton" text :disabled="!canvasPanelRef?.canvasReady || settingsVisible" aria-label="创作节点" aria-haspopup="menu">
+                <icon-sparkles :size="18" aria-hidden="true" />
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item v-for="node in creationNodes" :key="node.type" :command="node.type">
+                    <component :is="node.icon" :size="16" aria-hidden="true" />
+                    <span>{{ node.label }}</span>
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
             <el-tooltip :showArrow="false" content="帮助" placement="top" :hideAfter="0" :enterable="false" :triggerKeys="[]" :disabled="helpVisible">
               <span class="toolTrigger">
                 <el-popover v-model:visible="helpVisible" trigger="click" placement="top-end" :width="196">
@@ -134,7 +147,7 @@ import { translate } from "@toonflow/i18n/vue";
 import { computed, defineAsyncComponent, nextTick, onMounted, onScopeDispose, provide, ref, shallowRef, watch, type ComponentPublicInstance } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
 import axios from "axios";
-import { IconVector, IconFileText, IconPointer, IconHandStop, IconPlus, IconSearch, IconHelp, IconBook, IconBug, IconBrandWechat, IconBriefcase } from "@tabler/icons-vue";
+import { IconVector, IconFileText, IconPointer, IconHandStop, IconPlus, IconSearch, IconSparkles, IconPhoto, IconVideo, IconMusic, IconCube, IconHelp, IconBook, IconBug, IconBrandWechat, IconBriefcase } from "@tabler/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { QRCode } from "tdesign-vue-next";
 import settings from "@/components/settings/index.vue";
@@ -169,6 +182,17 @@ const panelOptions = [
   { label: "画布", value: "canvas", icon: IconVector },
   { label: "文档", value: "document", icon: IconFileText },
 ];
+// 与空画布引导保持一致，补上文本与白模预演；节点未安装时由画布自身忽略。
+const creationNodes = [
+  { type: "remote-textNode", label: "文本 / 剧本", icon: IconFileText },
+  { type: "remote-imageGenerationNode", label: "图片生成", icon: IconPhoto },
+  { type: "remote-videoGenerationNode", label: "视频生成", icon: IconVideo },
+  { type: "remote-audioGenerationNode", label: "音频生成", icon: IconMusic },
+  { type: "remote-trumanMap", label: "3D 白模预演", icon: IconCube },
+];
+function addCreationNode(type: string) {
+  canvasPanelRef.value?.createEmptyNode(type);
+}
 const agentVisible = ref(true);
 const agentWidth = ref(0);
 const settingsVisible = ref(false);

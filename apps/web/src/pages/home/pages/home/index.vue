@@ -70,6 +70,7 @@
         <p v-if="!workspaceDirectory" class="workspaceHint" role="status">请先选择一个空文件夹作为工作目录，画布和素材会保存在这里。</p>
       </div>
     </section>
+    <featureCards :disabled="disabled" @select="selectFeature" @tool="applyCreativeTool" />
     <section class="previewSection" aria-labelledby="homeProjectsTitle">
       <div class="sectionHeader">
         <h2 id="homeProjectsTitle">项目</h2>
@@ -108,6 +109,7 @@ import { useWorkspaceStore, type Project } from "@/stores/workspace";
 import http from "@/lib/http";
 import workspacePicker from "@/pages/home/workspacePicker.vue";
 import generationPreference from "./generationPreference.vue";
+import featureCards from "./featureCards.vue";
 import skillPicker from "./skillPicker.vue";
 import projectCard from "../projects/projectCard.vue";
 import projectLaunchCard from "../projects/projectLaunchCard.vue";
@@ -184,6 +186,29 @@ function selectMode(next: CreationMode) {
 
 function startCanvas() {
   if (!props.disabled) emit("create");
+}
+
+// 功能卡片复用已有入口：画布直接创建项目，预演切到侧栏，生成类切模式并聚焦输入框。
+function selectFeature(feature: "video" | "canvas" | "agent" | "trumanMap" | "image") {
+  if (props.disabled) return;
+  if (feature === "canvas") return startCanvas();
+  if (feature === "trumanMap") return emit("showSection", "trumanMap");
+  selectMode(feature);
+  void nextTick(() => promptInput.value?.focus());
+}
+
+interface CreativeTool {
+  id: string;
+  label: string;
+  mode: CreationMode;
+  prompt: string;
+}
+
+function applyCreativeTool(tool: CreativeTool) {
+  if (props.disabled) return;
+  mode.value = tool.mode;
+  prompt.value = tool.prompt;
+  void nextTick(() => promptInput.value?.focus());
 }
 
 function insertSkill(name: string) {
