@@ -62,7 +62,7 @@
                 </el-tooltip>
               </div>
               <div class="composerMeta">
-                <span v-if="balanceText" class="creditBadge" :title="`媒体供应商余额：${balanceText}`"><icon-sparkles :size="13" aria-hidden="true" />{{ balanceText }}</span>
+                <span v-if="balanceText" class="creditBadge" :title="`媒体供应商余额：${balanceText}`"><icon-diamond :size="13" class="creditDiamond" aria-hidden="true" />{{ balanceText }}</span>
               </div>
               <el-button class="sendButton" type="primary" :circle="!!workspaceDirectory" :icon="workspaceDirectory ? IconArrowUp : IconFolder" :loading="loading" :disabled="disabled" :aria-label="workspaceDirectory ? '发送' : '选择工作目录'" @click="workspaceDirectory ? submit() : promptWorkspacePicker?.chooseDirectory()">
                 <template v-if="!workspaceDirectory" #default>选择工作目录</template>
@@ -113,7 +113,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, typ
 import { ElMessage, type InputInstance } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@toonflow/server/documentFormats";
 import type { ExplorePage, ExploreProject } from "@toonflow/server/channel";
-import { IconArrowUp, IconArrowUpRight, IconAt, IconChevronDown, IconChevronUp, IconFolder, IconMusic, IconPaperclip, IconPhoto, IconSparkles, IconVideo } from "@tabler/icons-vue";
+import { IconArrowUp, IconArrowUpRight, IconAt, IconChevronDown, IconChevronUp, IconDiamond, IconFolder, IconMusic, IconPaperclip, IconPhoto, IconSparkles, IconVideo } from "@tabler/icons-vue";
 import attachmentList from "@/components/agent/attachmentList.vue";
 import { createPastedTextFile, readTextAttachment } from "@/components/agent/textAttachments";
 import type { AgentAttachment } from "@/components/agent/types";
@@ -159,14 +159,14 @@ const preference = ref({
   chatModel: "",
   reasoningEffort: "",
   imageModel: "",
-  imageRatio: "",
-  imageSize: "",
-  imageReasoning: "",
+  imageRatio: "16:9",
+  imageSize: "1K",
+  imageReasoning: "轻度",
   videoModel: "",
-  videoMode: "text",
+  videoMode: "reference",
   videoRatio: "",
   videoResolution: "",
-  videoDuration: 0,
+  videoDuration: 10,
   audioModel: "",
   audioVoice: "",
   generationMode: "normal" as "normal" | "auto",
@@ -637,15 +637,17 @@ async function restoreAttachment(index: number) {
             .creditBadge {
               display: inline-flex;
               align-items: center;
-              gap: 4px;
-              padding: 0 8px;
+              gap: 5px;
+              padding: 0 10px;
               border-radius: calc(var(--ui-radius) * 2);
               background: var(--el-fill-color-light);
-              color: var(--el-text-color-secondary);
+              color: var(--el-text-color-primary);
               font-size: 12px;
               font-variant-numeric: tabular-nums;
               line-height: 28px;
               white-space: nowrap;
+
+              .creditDiamond { color: #8b5cf6; fill: rgba(139, 92, 246, 0.18); }
             }
           }
 
