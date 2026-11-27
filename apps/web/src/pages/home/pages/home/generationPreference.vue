@@ -101,7 +101,7 @@
               </div>
             </template>
             <template v-else-if="activeTab === 'image'">
-              <div v-if="imageOptions.ratios.length" class="paramGroup">
+              <div class="paramGroup">
                 <h4>画面比例</h4>
                 <div class="paramGrid">
                   <label class="paramOption">
@@ -114,7 +114,7 @@
                   </label>
                 </div>
               </div>
-              <div v-if="imageOptions.sizes.length" class="paramGroup">
+              <div class="paramGroup">
                 <h4>图片分辨率</h4>
                 <div class="paramGrid">
                   <label v-for="size in imageOptions.sizes" :key="size" class="paramOption">
@@ -123,10 +123,32 @@
                   </label>
                 </div>
               </div>
-              <p v-if="!imageOptions.ratios.length && !imageOptions.sizes.length" class="paramHint">当前模型暂未提供可调参数。</p>
+              <div class="paramGroup">
+                <h4>推理强度</h4>
+                <div class="paramGrid">
+                  <label class="paramOption">
+                    <input v-model="preference.imageReasoning" type="radio" name="preferenceImageReasoning" value="" :disabled="disabled" />
+                    <span class="paramLabel">默认</span>
+                  </label>
+                  <label v-for="level in reasoningOptions" :key="level" class="paramOption">
+                    <input v-model="preference.imageReasoning" type="radio" name="preferenceImageReasoning" :value="level" :disabled="disabled" />
+                    <span class="paramLabel">{{ level }}</span>
+                  </label>
+                </div>
+              </div>
+              <p class="paramHint">参数会写进创作偏好，由 Agent 按模型能力应用；不受支持时自动忽略。</p>
             </template>
             <template v-else-if="activeTab === 'video'">
-              <div v-if="videoOptions.ratios.length" class="paramGroup">
+              <div class="paramGroup">
+                <h4>模式选择</h4>
+                <div class="paramGrid">
+                  <label v-for="option in videoModeOptions" :key="option.value" class="paramOption">
+                    <input v-model="preference.videoMode" type="radio" name="preferenceVideoMode" :value="option.value" :disabled="disabled" />
+                    <span class="paramLabel" :title="option.description">{{ option.label }}</span>
+                  </label>
+                </div>
+              </div>
+              <div class="paramGroup">
                 <h4>画面比例</h4>
                 <div class="paramGrid">
                   <label class="paramOption">
@@ -139,7 +161,7 @@
                   </label>
                 </div>
               </div>
-              <div v-if="videoOptions.resolutions.length" class="paramGroup">
+              <div class="paramGroup">
                 <h4>视频分辨率</h4>
                 <div class="paramGrid">
                   <label v-for="resolution in videoOptions.resolutions" :key="resolution" class="paramOption">
@@ -148,12 +170,12 @@
                   </label>
                 </div>
               </div>
-              <div v-if="videoOptions.durations.length" class="paramGroup">
-                <h4>时长</h4>
+              <div class="paramGroup">
+                <h4>时长<span class="paramValue">{{ preference.videoDuration ? `${preference.videoDuration} 秒` : "智能" }}</span></h4>
                 <div class="paramGrid">
                   <label class="paramOption">
                     <input v-model="preference.videoDuration" type="radio" name="preferenceVideoDuration" :value="0" :disabled="disabled" />
-                    <span class="paramLabel">智能时长</span>
+                    <span class="paramLabel">智能</span>
                   </label>
                   <label v-for="duration in videoOptions.durations" :key="duration" class="paramOption">
                     <input v-model="preference.videoDuration" type="radio" name="preferenceVideoDuration" :value="duration" :disabled="disabled" />
@@ -161,7 +183,7 @@
                   </label>
                 </div>
               </div>
-              <p v-if="!videoOptions.ratios.length && !videoOptions.resolutions.length && !videoOptions.durations.length" class="paramHint">当前模型暂未提供可调参数。</p>
+              <p class="paramHint">先有样片，再出成片。参数会写进创作偏好，由 Agent 按模型能力应用。</p>
             </template>
             <template v-else>
               <div v-if="audioVoices.length" class="paramGroup">
@@ -197,7 +219,9 @@ type GenerationPreference = {
   imageModel: string;
   imageRatio: string;
   imageSize: string;
+  imageReasoning: string;
   videoModel: string;
+  videoMode: string;
   videoRatio: string;
   videoResolution: string;
   videoDuration: number;
@@ -205,6 +229,16 @@ type GenerationPreference = {
   audioVoice: string;
   generationMode: "normal" | "auto";
 };
+
+// 中转模型未声明 imageRatios/imageSizes 时，仍提供通用档位写进创作偏好，由 Agent 按模型能力应用。
+const fallbackImageRatios = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
+const fallbackImageSizes = ["1K", "2K", "4K"];
+const reasoningOptions = ["轻度", "中等", "高", "极高"];
+const videoModeOptions = [
+  { value: "text", label: "文本生成", description: "根据提示词直接生成视频" },
+  { value: "reference", label: "参考生成", description: "参考上传的图片或视频生成" },
+  { value: "firstLast", label: "首尾帧", description: "用首帧和尾帧控制视频" },
+];
 
 const preference = defineModel<GenerationPreference>({ required: true });
 const props = defineProps<{ mode: "agent" | MediaType; disabled?: boolean }>();
@@ -233,12 +267,15 @@ const currentMediaSelection = computed(() => activeTab.value === "reasoning" ? "
 const chatReasoningLevels = computed(() => modelChoices.value.find(model => model.value === preference.value.chatModel)?.reasoningLevels ?? []);
 const imageOptions = computed(() => {
   const models = modelsFor("image");
-  return { ratios: uniqueStrings(models.flatMap(model => model.imageRatios ?? [])), sizes: uniqueStrings(models.flatMap(model => model.imageSizes ?? [])) };
+  const ratios = uniqueStrings(models.flatMap(model => model.imageRatios ?? []));
+  const sizes = uniqueStrings(models.flatMap(model => model.imageSizes ?? []));
+  return { ratios: ratios.length ? ratios : fallbackImageRatios, sizes: sizes.length ? sizes : fallbackImageSizes };
 });
 const videoOptions = computed(() => {
   const maps = modelsFor("video").flatMap(model => model.durationResolutionMap ?? []);
+  const ratios = uniqueStrings(modelsFor("video").flatMap(model => model.imageRatios ?? []));
   return {
-    ratios: uniqueStrings(modelsFor("video").flatMap(model => model.imageRatios ?? [])),
+    ratios: ratios.length ? ratios : fallbackImageRatios,
     resolutions: uniqueStrings(maps.flatMap(item => item.resolution)),
     durations: uniqueNumbers(maps.flatMap(item => item.duration)),
   };
@@ -249,8 +286,11 @@ const audioVoices = computed(() => {
 });
 const summary = computed(() => {
   const value = preference.value;
-  if (props.mode === "image") return [mediaModelLabel("image"), value.imageRatio || "比例", value.imageSize || "分辨率"].join(" · ");
-  if (props.mode === "video") return [mediaModelLabel("video"), value.videoRatio || "比例", value.videoResolution || "分辨率", value.videoDuration ? `${value.videoDuration}秒` : "智能时长"].join(" · ");
+  if (props.mode === "image") return [mediaModelLabel("image"), value.imageRatio || "比例", value.imageSize || "分辨率", value.imageReasoning || "默认"].join(" · ");
+  if (props.mode === "video") {
+    const modeLabel = videoModeOptions.find(option => option.value === value.videoMode)?.label;
+    return [mediaModelLabel("video"), modeLabel && modeLabel !== "文本生成" ? modeLabel : "", value.videoRatio || "比例", value.videoDuration ? `${value.videoDuration}秒` : "智能时长", value.videoResolution || "分辨率"].filter(Boolean).join(" · ");
+  }
   if (props.mode === "audio") return [mediaModelLabel("audio"), audioVoices.value.find(voice => voice.voice === value.audioVoice)?.title ?? "音色"].join(" · ");
   return `${modelChoices.value.find(model => model.value === value.chatModel)?.label ?? "智能匹配模型"} · 创作偏好`;
 });
@@ -434,10 +474,19 @@ async function loadMediaModels() {
   .modelSection { border-right: 1px solid var(--el-border-color-lighter); }
 
   h4 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     margin: 0 0 10px;
     color: var(--el-text-color-secondary);
     font-size: 12px;
     font-weight: 500;
+
+    .paramValue {
+      color: var(--el-color-primary);
+      font-variant-numeric: tabular-nums;
+    }
   }
 
   .modelList {

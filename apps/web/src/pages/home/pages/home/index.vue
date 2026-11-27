@@ -5,6 +5,10 @@
         <el-image class="brandLogo" :src="logoUrl" fit="contain" alt="Toonflow" />
         <h1>和 Toonflow Agent 聊聊创作想法</h1>
       </div>
+      <button class="imitateHint" type="button" :disabled="disabled" @click="attachmentInput?.click()">
+        <span>刷到想模仿的视频？发抖音链接或上传给助手，一键做同款</span>
+        <span class="manualLink" role="link" @click.stop="openManual">产品手册<icon-arrow-up-right :size="13" aria-hidden="true" /></span>
+      </button>
       <div class="promptArea">
         <el-card class="promptCard" :class="{ draggingAttachments }" shadow="never" @dragenter.capture="dragEnterAttachments" @dragover.capture="dragOverAttachments" @dragleave.capture="dragLeaveAttachments" @drop.capture="dropAttachments">
           <div v-if="draggingAttachments" class="attachmentDropOverlay" role="status" aria-live="polite">
@@ -19,6 +23,9 @@
             <div class="composerFooter">
               <div class="composerTools">
                 <el-button class="attachmentButton" text circle :icon="IconPaperclip" :disabled="disabled" aria-label="添加附件" title="添加附件" @click="attachmentInput?.click()" />
+                <el-button class="mentionButton" text circle :disabled="disabled" aria-label="引用素材" title="引用素材（在描述中用 @ 提及）" @click="insertMention">
+                  <icon-at :size="17" aria-hidden="true" />
+                </el-button>
                 <workspacePicker ref="promptWorkspacePicker" v-model="workspaceDirectory" :disabled="disabled" />
                 <el-popover
                   v-model:visible="modeMenuVisible"
@@ -50,6 +57,12 @@
                 </el-popover>
                 <skillPicker :directory="workspaceDirectory" :disabled="disabled || !workspaceDirectory" @select="insertSkill" />
                 <generationPreference ref="preferencePanel" v-model="preference" :mode="mode" :disabled="disabled" />
+                <el-tooltip content="按下方创作偏好在画布中生成" placement="top" :showArrow="false">
+                  <el-switch v-model="canvasWorkflow" class="canvasSwitch" :disabled="disabled" activeText="画布" aria-label="画布工作流" />
+                </el-tooltip>
+              </div>
+              <div class="composerMeta">
+                <span v-if="balanceText" class="creditBadge" :title="`媒体供应商余额：${balanceText}`"><icon-sparkles :size="13" aria-hidden="true" />{{ balanceText }}</span>
               </div>
               <el-button class="sendButton" type="primary" :circle="!!workspaceDirectory" :icon="workspaceDirectory ? IconArrowUp : IconFolder" :loading="loading" :disabled="disabled" :aria-label="workspaceDirectory ? '发送' : '选择工作目录'" @click="workspaceDirectory ? submit() : promptWorkspacePicker?.chooseDirectory()">
                 <template v-if="!workspaceDirectory" #default>选择工作目录</template>
@@ -100,11 +113,12 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, typ
 import { ElMessage, type InputInstance } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@toonflow/server/documentFormats";
 import type { ExplorePage, ExploreProject } from "@toonflow/server/channel";
-import { IconArrowUp, IconChevronDown, IconChevronUp, IconFolder, IconMusic, IconPaperclip, IconPhoto, IconSparkles, IconVideo } from "@tabler/icons-vue";
+import { IconArrowUp, IconArrowUpRight, IconAt, IconChevronDown, IconChevronUp, IconFolder, IconMusic, IconPaperclip, IconPhoto, IconSparkles, IconVideo } from "@tabler/icons-vue";
 import attachmentList from "@/components/agent/attachmentList.vue";
 import { createPastedTextFile, readTextAttachment } from "@/components/agent/textAttachments";
 import type { AgentAttachment } from "@/components/agent/types";
 import logoUrl from "@toonflow/assets/logo.svg";
+import { providerBalances, useProviderBalances } from "@/lib/providerBilling";
 import { useWorkspaceStore, type Project } from "@/stores/workspace";
 import http from "@/lib/http";
 import workspacePicker from "@/pages/home/workspacePicker.vue";
@@ -135,13 +149,21 @@ const preferencePanel = ref<InstanceType<typeof generationPreference>>();
 const workspaceDirectory = ref(workspaceStore.project?.directory ?? "");
 const modeMenuVisible = ref(false);
 const mode = ref<CreationMode>("agent");
+const canvasWorkflow = ref(true);
+// 媒体供应商余额取第一个有效项；未配置或无余额时不显示积分标记。
+const balanceText = computed(() => {
+  const entry = providerBalances.value.find(item => item.balance && Number.isFinite(item.balance.balance));
+  return entry?.balance ? `${entry.balance.balance} ${entry.balance.unit}` : "";
+});
 const preference = ref({
   chatModel: "",
   reasoningEffort: "",
   imageModel: "",
   imageRatio: "",
   imageSize: "",
+  imageReasoning: "",
   videoModel: "",
+  videoMode: "text",
   videoRatio: "",
   videoResolution: "",
   videoDuration: 0,
@@ -156,19 +178,32 @@ const attachmentInput = ref<HTMLInputElement>();
 const attachmentAccept = `image/*,video/*,${readableFileAccept}`;
 const draggingAttachments = ref(false);
 let attachmentDragDepth = 0;
-const placeholderPhrases = [
-  "描述你想创作的内容，让灵感从这里开始…",
-  "把一个故事灵感，变成一段精彩的短片…",
-  "为你的主角设计独特的外形和性格…",
-  "创作一段雨夜街头的电影感镜头…",
-  "把这段文字拆解成连贯的分镜画面…",
-  "为一场奇幻冒险生成场景和角色…",
-  "为你的画面配上一段合适的音乐…",
-  "写一段温暖的旁白，讲述这个故事…",
-  "设计一支富有想象力的产品宣传片…",
-  "从一句话开始，搭建你的创作工作流…",
-];
-const promptPlaceholder = ref(translate(placeholderPhrases[0]!));
+// 占位文案随模式切换：对齐创作框各模式的引导语，第一句为截图中的固定文案。
+const placeholderPhrasesByMode: Record<CreationMode, string[]> = {
+  agent: [
+    "说说你的创作想法，也可以上传你想要参考的图片或视频进行生成",
+    "刷到想模仿的视频？发抖音链接或上传给助手，一键做同款",
+    "描述你想创作的内容，让灵感从这里开始…",
+    "从一句话开始，搭建你的创作工作流…",
+  ],
+  video: [
+    "说说你的创作想法，也可以上传你想要参考的图片或视频进行生成",
+    "把一个故事灵感，变成一段精彩的短片…",
+    "创作一段雨夜街头的电影感镜头…",
+    "设计一支富有想象力的产品宣传片…",
+  ],
+  image: [
+    "描述你的想法，用 @ 引用图片/视频/音频/文件作为参考，用 / 使用技能",
+    "为你的主角设计独特的外形和性格…",
+    "为一场奇幻冒险生成场景和角色…",
+    "把这段文字拆解成连贯的分镜画面…",
+  ],
+  audio: [
+    "为你的画面配上一段合适的音乐…",
+    "写一段温暖的旁白，讲述这个故事…",
+  ],
+};
+const promptPlaceholder = ref(translate(placeholderPhrasesByMode.agent[0]!));
 const modeOptions: { id: CreationMode; label: string; description: string; icon: Component; badge?: string }[] = [
   { id: "agent", label: "Agent模式", description: "描述你的想法，Agent 帮你完善创意并自动调用合适的模型", icon: IconSparkles },
   { id: "video", label: "视频生成", description: "沉浸式短片", icon: IconVideo },
@@ -216,21 +251,32 @@ function insertSkill(name: string) {
   void nextTick(() => promptInput.value?.focus());
 }
 
+function insertMention() {
+  prompt.value += `${prompt.value && !prompt.value.endsWith(" ") ? " " : ""}@`;
+  void nextTick(() => promptInput.value?.focus());
+}
+
+function openManual() {
+  window.open("https://www.xiaoyunque.com/tutorials", "_blank", "noopener,noreferrer");
+}
+
 onMounted(() => {
+  useProviderBalances();
   void loadExploreProjects();
   window.addEventListener("dragend", clearAttachmentDrag, true);
   window.addEventListener("drop", clearAttachmentDrag, true);
   window.addEventListener("blur", clearAttachmentDrag);
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let phraseIndex = 0;
-  watch([() => !!prompt.value, locale], ([hasInput], _previous, onCleanup) => {
+  watch([() => !!prompt.value, locale, mode], ([hasInput], _previous, onCleanup) => {
+    const phrasesSource = placeholderPhrasesByMode[mode.value];
     if (reduceMotion) {
-      promptPlaceholder.value = translate(placeholderPhrases[0]!);
+      promptPlaceholder.value = translate(phrasesSource[0]!);
       return;
     }
     if (hasInput) return;
     const segmenter = new Intl.Segmenter(locale.value, { granularity: "grapheme" });
-    const phrases = placeholderPhrases.map(phrase => [...segmenter.segment(translate(phrase))].map(part => part.segment));
+    const phrases = phrasesSource.map(phrase => [...segmenter.segment(translate(phrase))].map(part => part.segment));
+    let phraseIndex = 0;
     let characterCount = 0;
     let deleting = false;
     let timer: ReturnType<typeof setTimeout>;
@@ -246,7 +292,7 @@ onMounted(() => {
         delay = 1800;
       } else if (characterCount === 0) {
         deleting = false;
-        phraseIndex = (phraseIndex + 1) % placeholderPhrases.length;
+        phraseIndex = (phraseIndex + 1) % phrases.length;
         delay = 300;
       }
       timer = setTimeout(typePlaceholder, delay);
@@ -282,8 +328,9 @@ function submit() {
 }
 
 // 媒体模式没有独立后端参数入口，把偏好写进首行，Agent 会按这条约束选择节点和参数。
+// 关闭画布开关时不注入偏好，按纯对话方式交给 Agent 自由发挥。
 function buildPrompt() {
-  if (mode.value === "agent") return prompt.value;
+  if (mode.value === "agent" || !canvasWorkflow.value) return prompt.value;
   const detail = preferencePanel.value?.summary;
   return `（生成偏好：${currentMode.value.label}${detail ? ` · ${detail}` : ""}）\n${prompt.value}`;
 }
@@ -430,6 +477,34 @@ async function restoreAttachment(index: number) {
       }
     }
 
+    .imitateHint {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      width: 100%;
+      margin: -8px 0 18px;
+      padding: 6px 10px;
+      border: 0;
+      border-radius: calc(var(--ui-radius) * 2);
+      background: transparent;
+      color: var(--el-text-color-secondary);
+      font: inherit;
+      font-size: 13px;
+      line-height: 1.6;
+      cursor: pointer;
+
+      &:hover:not(:disabled) { background: var(--el-fill-color-light); }
+      &:disabled { cursor: not-allowed; opacity: 0.6; }
+
+      .manualLink {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        color: var(--el-color-primary);
+      }
+    }
 
     .promptArea {
       position: relative;
@@ -503,7 +578,8 @@ async function restoreAttachment(index: number) {
             min-width: 0;
             gap: 6px;
 
-            .attachmentButton {
+            .attachmentButton,
+            .mentionButton {
               flex-shrink: 0;
               width: 36px;
               height: 36px;
@@ -515,6 +591,12 @@ async function restoreAttachment(index: number) {
                 background: var(--el-color-primary-light-9);
                 color: var(--el-color-primary);
               }
+            }
+
+            .canvasSwitch {
+              flex-shrink: 0;
+              margin-inline-start: 2px;
+              --el-switch-on-color: var(--el-color-primary);
             }
 
             :deep(.workspaceButton) {
@@ -544,6 +626,26 @@ async function restoreAttachment(index: number) {
               }
 
               svg { flex-shrink: 0; }
+            }
+          }
+
+          .composerMeta {
+            display: flex;
+            align-items: center;
+            flex-shrink: 0;
+
+            .creditBadge {
+              display: inline-flex;
+              align-items: center;
+              gap: 4px;
+              padding: 0 8px;
+              border-radius: calc(var(--ui-radius) * 2);
+              background: var(--el-fill-color-light);
+              color: var(--el-text-color-secondary);
+              font-size: 12px;
+              font-variant-numeric: tabular-nums;
+              line-height: 28px;
+              white-space: nowrap;
             }
           }
 
