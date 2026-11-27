@@ -264,7 +264,9 @@ async function openProject(project: Project) {
 // 首页面板传入创作请求；项目面板不传，改为选择文件夹新建或打开。
 async function createProject(request?: NonNullable<typeof workspaceStore.pendingAgentMessage>) {
   if (creating.value || opening.value) return;
-  const path = request ? request.directory : await relocationPicker.value?.chooseDirectory();
+  // 工作目录属于画布/项目范畴：Agent 首页未打开项目时传空目录，这里由画布侧选择文件夹，
+  // 但仍沿用 request 的提示词与附件，避免用户输入丢失。
+  const path = request ? (request.directory || await relocationPicker.value?.chooseDirectory()) : await relocationPicker.value?.chooseDirectory();
   if (!path || creating.value || opening.value || pageLifetime.signal.aborted) return;
   creating.value = true;
   try {

@@ -22,11 +22,10 @@
           <template #footer>
             <div class="composerFooter">
               <div class="composerTools">
-                <el-button class="attachmentButton" text circle :icon="IconPaperclip" :disabled="disabled" aria-label="添加附件" title="添加附件" @click="attachmentInput?.click()" />
+                <el-button class="attachmentButton" text circle :icon="IconPlus" :disabled="disabled" aria-label="添加附件" title="添加附件" @click="attachmentInput?.click()" />
                 <el-button class="mentionButton" text circle :disabled="disabled" aria-label="引用素材" title="引用素材（在描述中用 @ 提及）" @click="insertMention">
                   <icon-at :size="17" aria-hidden="true" />
                 </el-button>
-                <workspacePicker ref="promptWorkspacePicker" v-model="workspaceDirectory" :disabled="disabled" />
                 <el-popover
                   v-model:visible="modeMenuVisible"
                   trigger="click"
@@ -55,18 +54,16 @@
                     </button>
                   </div>
                 </el-popover>
-                <skillPicker :directory="workspaceDirectory" :disabled="disabled || !workspaceDirectory" @select="insertSkill" />
+                <skillPicker v-if="mode === 'agent'" :directory="workspaceDirectory" :disabled="disabled || !workspaceDirectory" @select="insertSkill" />
                 <generationPreference ref="preferencePanel" v-model="preference" :mode="mode" :disabled="disabled" />
+              </div>
+              <div class="composerMeta">
                 <el-tooltip content="按下方创作偏好在画布中生成" placement="top" :showArrow="false">
                   <el-switch v-model="canvasWorkflow" class="canvasSwitch" :disabled="disabled" activeText="画布" aria-label="画布工作流" />
                 </el-tooltip>
-              </div>
-              <div class="composerMeta">
                 <span v-if="balanceText" class="creditBadge" :title="`媒体供应商余额：${balanceText}`"><icon-diamond :size="13" class="creditDiamond" aria-hidden="true" />{{ balanceText }}</span>
               </div>
-              <el-button class="sendButton" type="primary" :circle="!!workspaceDirectory" :icon="workspaceDirectory ? IconArrowUp : IconFolder" :loading="loading" :disabled="disabled" :aria-label="workspaceDirectory ? '发送' : '选择工作目录'" @click="workspaceDirectory ? submit() : promptWorkspacePicker?.chooseDirectory()">
-                <template v-if="!workspaceDirectory" #default>选择工作目录</template>
-              </el-button>
+              <el-button class="sendButton" type="primary" circle :icon="IconArrowUp" :loading="loading" :disabled="disabled" aria-label="发送" @click="submit()" />
             </div>
           </template>
         </el-card>
@@ -80,7 +77,6 @@
             <span class="appLabel">{{ app.label }}</span>
           </button>
         </div>
-        <p v-if="!workspaceDirectory" class="workspaceHint" role="status">请先选择一个空文件夹作为工作目录，画布和素材会保存在这里。</p>
       </div>
     </section>
     <featureCards :disabled="disabled" @select="selectFeature" @tool="applyCreativeTool" />
@@ -113,7 +109,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, typ
 import { ElMessage, type InputInstance } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@toonflow/server/documentFormats";
 import type { ExplorePage, ExploreProject } from "@toonflow/server/channel";
-import { IconArrowUp, IconArrowUpRight, IconAt, IconChevronDown, IconChevronUp, IconDiamond, IconFolder, IconMusic, IconPaperclip, IconPhoto, IconSparkles, IconVideo } from "@tabler/icons-vue";
+import { IconArrowUp, IconArrowUpRight, IconAt, IconChevronDown, IconChevronUp, IconDiamond, IconMusic, IconPhoto, IconPlus, IconSparkles, IconVideo } from "@tabler/icons-vue";
 import attachmentList from "@/components/agent/attachmentList.vue";
 import { createPastedTextFile, readTextAttachment } from "@/components/agent/textAttachments";
 import type { AgentAttachment } from "@/components/agent/types";
@@ -121,7 +117,6 @@ import logoUrl from "@toonflow/assets/logo.svg";
 import { providerBalances, useProviderBalances } from "@/lib/providerBilling";
 import { useWorkspaceStore, type Project } from "@/stores/workspace";
 import http from "@/lib/http";
-import workspacePicker from "@/pages/home/workspacePicker.vue";
 import generationPreference from "./generationPreference.vue";
 import featureCards from "./featureCards.vue";
 import skillPicker from "./skillPicker.vue";
@@ -144,9 +139,10 @@ const pageLifetime = new AbortController();
 const recentProjects = computed(() => [...workspaceStore.projectList].sort((left, right) => right.lastOpenedAt - left.lastOpenedAt).slice(0, 3));
 const exploreProjects = shallowRef<ExploreProject[]>([]);
 const selectedProjectId = ref("");
-const promptWorkspacePicker = ref<InstanceType<typeof workspacePicker>>();
 const preferencePanel = ref<InstanceType<typeof generationPreference>>();
-const workspaceDirectory = ref(workspaceStore.project?.directory ?? "");
+// 工作目录属于画布/项目概念，Agent 首页不暴露选择器：隐式沿用当前打开的项目目录。
+// 没有项目时传空目录，由画布侧在发送时选择文件夹并保留本次输入。
+const workspaceDirectory = computed(() => workspaceStore.project?.directory ?? "");
 const modeMenuVisible = ref(false);
 const mode = ref<CreationMode>("agent");
 const canvasWorkflow = ref(true);
@@ -573,8 +569,8 @@ async function restoreAttachment(index: number) {
           .composerTools {
             display: flex;
             align-items: center;
-            flex: 1 1 160px;
-            flex-wrap: wrap;
+            flex: 1 1 auto;
+            flex-wrap: nowrap;
             min-width: 0;
             gap: 6px;
 
@@ -591,21 +587,6 @@ async function restoreAttachment(index: number) {
                 background: var(--el-color-primary-light-9);
                 color: var(--el-color-primary);
               }
-            }
-
-            .canvasSwitch {
-              flex-shrink: 0;
-              margin-inline-start: 2px;
-              --el-switch-on-color: var(--el-color-primary);
-            }
-
-            :deep(.workspaceButton) {
-              max-width: calc(100% - 42px);
-              height: 36px;
-              margin: 0;
-              padding: 0 10px;
-              border-radius: calc(var(--ui-radius) * 2);
-              color: var(--el-text-color-secondary);
             }
 
             .modeButton {
@@ -633,6 +614,12 @@ async function restoreAttachment(index: number) {
             display: flex;
             align-items: center;
             flex-shrink: 0;
+            gap: 10px;
+
+            .canvasSwitch {
+              flex-shrink: 0;
+              --el-switch-on-color: var(--el-color-primary);
+            }
 
             .creditBadge {
               display: inline-flex;
@@ -662,6 +649,8 @@ async function restoreAttachment(index: number) {
           }
 
           @media (max-width: 560px) {
+            flex-wrap: wrap;
+
             .composerTools {
               flex-basis: 100%;
               flex-wrap: wrap;
@@ -754,12 +743,6 @@ async function restoreAttachment(index: number) {
         }
       }
 
-      .workspaceHint {
-        margin: 12px 16px 0;
-        color: var(--el-text-color-secondary);
-        font-size: 12px;
-        line-height: 1.7;
-      }
     }
   }
 
