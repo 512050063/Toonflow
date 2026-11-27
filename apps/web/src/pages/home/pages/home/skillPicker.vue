@@ -96,9 +96,9 @@ async function loadSkills() {
   min-width: 0;
 
   .skillButton {
-    height: 36px;
+    height: 30px;
     margin: 0;
-    padding: 0 10px;
+    padding: 0 9px;
     border-radius: calc(var(--ui-radius) * 2);
     background: var(--el-fill-color-light);
     color: var(--el-text-color-regular);

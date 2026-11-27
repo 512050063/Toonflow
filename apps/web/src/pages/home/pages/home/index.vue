@@ -55,12 +55,11 @@
                   </div>
                 </el-popover>
                 <skillPicker v-if="mode === 'agent'" :directory="workspaceDirectory" :disabled="disabled || !workspaceDirectory" @select="insertSkill" />
+              </div>
+              <div class="preferenceSlot">
                 <generationPreference ref="preferencePanel" v-model="preference" :mode="mode" :disabled="disabled" />
               </div>
               <div class="composerMeta">
-                <el-tooltip content="按下方创作偏好在画布中生成" placement="top" :showArrow="false">
-                  <el-switch v-model="canvasWorkflow" class="canvasSwitch" :disabled="disabled" activeText="画布" aria-label="画布工作流" />
-                </el-tooltip>
                 <span v-if="balanceText" class="creditBadge" :title="`媒体供应商余额：${balanceText}`"><icon-diamond :size="13" class="creditDiamond" aria-hidden="true" />{{ balanceText }}</span>
               </div>
               <el-button class="sendButton" type="primary" circle :icon="IconArrowUp" :loading="loading" :disabled="disabled" aria-label="发送" @click="submit()" />
@@ -68,11 +67,7 @@
           </template>
         </el-card>
         <div class="appShortcuts" role="list" aria-label="应用入口">
-          <button class="appShortcut appCanvas" type="button" role="listitem" :disabled="disabled" @click="startCanvas">
-            <span class="appIcon"><icon-vector :size="20" aria-hidden="true" /></span>
-            <span class="appLabel">画布</span>
-          </button>
-          <button v-for="app in mediaApps" :key="app.id" class="appShortcut" :class="{ active: mode === app.id }" type="button" role="listitem" :aria-pressed="mode === app.id" :disabled="disabled" @click="selectMode(app.id)">
+          <button v-for="app in shortcuts" :key="app.id" class="appShortcut" :class="{ appCanvas: app.id === 'canvas', active: mode === app.mode }" type="button" role="listitem" :aria-pressed="app.mode ? mode === app.mode : undefined" :disabled="disabled" @click="selectFeature(app.id)">
             <span class="appIcon"><component :is="app.icon" :size="20" aria-hidden="true" /></span>
             <span class="appLabel">{{ app.label }}</span>
           </button>
@@ -109,7 +104,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, typ
 import { ElMessage, type InputInstance } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@toonflow/server/documentFormats";
 import type { ExplorePage, ExploreProject } from "@toonflow/server/channel";
-import { IconArrowUp, IconArrowUpRight, IconAt, IconChevronDown, IconChevronUp, IconDiamond, IconMusic, IconPhoto, IconPlus, IconSparkles, IconVideo } from "@tabler/icons-vue";
+import { IconArrowUp, IconArrowUpRight, IconAt, IconChevronDown, IconChevronUp, IconDiamond, IconMusic, IconPhoto, IconPlus, IconSparkles, IconVector, IconVideo, IconWand } from "@tabler/icons-vue";
 import attachmentList from "@/components/agent/attachmentList.vue";
 import { createPastedTextFile, readTextAttachment } from "@/components/agent/textAttachments";
 import type { AgentAttachment } from "@/components/agent/types";
@@ -126,6 +121,7 @@ import exploreCard from "../explore/exploreCard.vue";
 import exploreDetail from "../explore/exploreDetail.vue";
 
 type CreationMode = "agent" | "image" | "video" | "audio";
+type CreationFeature = CreationMode | "canvas" | "trumanMap" | "imitate" | "creative";
 
 const props = defineProps<{ disabled: boolean; loading: boolean }>();
 const emit = defineEmits<{
@@ -145,7 +141,6 @@ const preferencePanel = ref<InstanceType<typeof generationPreference>>();
 const workspaceDirectory = computed(() => workspaceStore.project?.directory ?? "");
 const modeMenuVisible = ref(false);
 const mode = ref<CreationMode>("agent");
-const canvasWorkflow = ref(true);
 // 媒体供应商余额取第一个有效项；未配置或无余额时不显示积分标记。
 const balanceText = computed(() => {
   const entry = providerBalances.value.find(item => item.balance && Number.isFinite(item.balance.balance));
@@ -206,7 +201,15 @@ const modeOptions: { id: CreationMode; label: string; description: string; icon:
   { id: "image", label: "图片生成", description: "按创作偏好生成图片", icon: IconPhoto },
   { id: "audio", label: "音频生成", description: "配音与音效", icon: IconMusic, badge: "NEW" },
 ];
-const mediaApps = modeOptions.filter(option => option.id !== "agent");
+// 与对标平台首页快捷入口保持同序：画布、爆款复刻、创意助手、图片、视频、音频。
+const shortcuts: { id: CreationFeature; label: string; icon: Component; mode?: CreationMode }[] = [
+  { id: "canvas", label: "画布", icon: IconVector },
+  { id: "imitate", label: "爆款复刻", icon: IconVideo },
+  { id: "creative", label: "创意助手", icon: IconWand },
+  { id: "image", label: "图片生成", icon: IconPhoto, mode: "image" },
+  { id: "video", label: "视频生成", icon: IconVideo, mode: "video" },
+  { id: "audio", label: "音频", icon: IconMusic, mode: "audio" },
+];
 const currentMode = computed(() => modeOptions.find(option => option.id === mode.value)!);
 
 function selectMode(next: CreationMode) {
@@ -219,11 +222,22 @@ function startCanvas() {
   if (!props.disabled) emit("create");
 }
 
-// 功能卡片复用已有入口：画布直接创建项目，预演切到侧栏，生成类切模式并聚焦输入框。
-function selectFeature(feature: "video" | "canvas" | "agent" | "trumanMap" | "image") {
+// 快捷入口与对标平台保持一致：画布独立创建项目，复刻/助手填入可执行的 Agent 指令，生成类切模式。
+function selectFeature(feature: CreationFeature) {
   if (props.disabled) return;
   if (feature === "canvas") return startCanvas();
   if (feature === "trumanMap") return emit("showSection", "trumanMap");
+  if (feature === "imitate") {
+    mode.value = "agent";
+    prompt.value = "刷到想模仿的视频？发抖音链接或上传给助手，一键做同款";
+    attachmentInput.value?.click();
+    return;
+  }
+  if (feature === "creative") {
+    mode.value = "agent";
+    prompt.value = "帮我梳理一个创作方向：结合近期热点拆解爆点，给出 3 个差异化选题，并写出可直接用于生成的视频提示词。";
+    return void nextTick(() => promptInput.value?.focus());
+  }
   selectMode(feature);
   void nextTick(() => promptInput.value?.focus());
 }
@@ -324,9 +338,8 @@ function submit() {
 }
 
 // 媒体模式没有独立后端参数入口，把偏好写进首行，Agent 会按这条约束选择节点和参数。
-// 关闭画布开关时不注入偏好，按纯对话方式交给 Agent 自由发挥。
 function buildPrompt() {
-  if (mode.value === "agent" || !canvasWorkflow.value) return prompt.value;
+  if (mode.value === "agent") return prompt.value;
   const detail = preferencePanel.value?.summary;
   return `（生成偏好：${currentMode.value.label}${detail ? ` · ${detail}` : ""}）\n${prompt.value}`;
 }
@@ -560,16 +573,16 @@ async function restoreAttachment(index: number) {
         }
 
         .composerFooter {
+          position: relative;
           display: flex;
           align-items: center;
-          justify-content: space-between;
-          flex-wrap: wrap;
-          gap: 10px;
+          flex-wrap: nowrap;
+          gap: 8px;
 
           .composerTools {
             display: flex;
             align-items: center;
-            flex: 1 1 auto;
+            flex: 0 0 auto;
             flex-wrap: nowrap;
             min-width: 0;
             gap: 6px;
@@ -577,8 +590,8 @@ async function restoreAttachment(index: number) {
             .attachmentButton,
             .mentionButton {
               flex-shrink: 0;
-              width: 36px;
-              height: 36px;
+              width: 30px;
+              height: 30px;
               margin: 0;
               background: var(--el-fill-color-light);
               color: var(--el-text-color-regular);
@@ -592,22 +605,40 @@ async function restoreAttachment(index: number) {
             .modeButton {
               flex-shrink: 0;
               max-width: 160px;
-              height: 36px;
+              height: 30px;
               margin: 0;
-              padding: 0 10px;
+              padding: 0 9px;
               border-radius: calc(var(--ui-radius) * 2);
               background: var(--el-fill-color-light);
               color: var(--el-text-color-regular);
+              font-size: 12px;
 
               > span {
                 display: flex;
                 align-items: center;
-                gap: 6px;
+                gap: 5px;
                 min-width: 0;
               }
 
               svg { flex-shrink: 0; }
             }
+
+            :deep(.skillButton) {
+              height: 30px;
+              padding: 0 9px;
+              font-size: 12px;
+            }
+          }
+
+          // 配置胶囊固定在创作框中部，不随模式文案或余额变化而漂移。
+          .preferenceSlot {
+            position: absolute;
+            left: 50%;
+            width: 300px;
+            transform: translateX(-50%);
+
+            :deep(.generationPreference) { width: 100%; }
+            :deep(.preferenceButton) { width: 100%; height: 30px; font-size: 12px; }
           }
 
           .composerMeta {
@@ -615,17 +646,13 @@ async function restoreAttachment(index: number) {
             align-items: center;
             flex-shrink: 0;
             gap: 10px;
-
-            .canvasSwitch {
-              flex-shrink: 0;
-              --el-switch-on-color: var(--el-color-primary);
-            }
+            margin-inline-start: auto;
 
             .creditBadge {
               display: inline-flex;
               align-items: center;
-              gap: 5px;
-              padding: 0 10px;
+              gap: 4px;
+              padding: 0 9px;
               border-radius: calc(var(--ui-radius) * 2);
               background: var(--el-fill-color-light);
               color: var(--el-text-color-primary);
@@ -640,21 +667,25 @@ async function restoreAttachment(index: number) {
 
           .sendButton {
             flex-shrink: 0;
-            height: 38px;
+            width: 30px;
+            height: 30px;
             margin: 0;
-            margin-inline-start: auto;
-            border-radius: calc(var(--ui-radius) * 2);
+            border-radius: 50%;
 
-            &.is-circle { width: 38px; border-radius: 50%; }
+            &.is-circle { width: 30px; border-radius: 50%; }
           }
 
-          @media (max-width: 560px) {
+          @media (max-width: 720px) {
             flex-wrap: wrap;
 
-            .composerTools {
-              flex-basis: 100%;
-              flex-wrap: wrap;
+            .preferenceSlot {
+              position: static;
+              order: 3;
+              width: 100%;
+              transform: none;
             }
+
+            .composerMeta { margin-inline-start: auto; }
           }
         }
 
@@ -799,78 +830,75 @@ async function restoreAttachment(index: number) {
   }
 }
 
-:global(.modeMenuPopover) {
-  .modeList {
-    display: grid;
-    gap: 2px;
-  }
+:global(.modeMenuPopover .modeList) {
+  display: grid;
+  gap: 2px;
+}
 
-  .modeItem {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    width: 100%;
-    padding: 10px;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--el-text-color-primary);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
+:global(.modeMenuPopover .modeItem) {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 16px;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--el-text-color-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 
-    > svg {
-      flex-shrink: 0;
-      margin-top: 1px;
-      color: var(--el-text-color-secondary);
-    }
+:global(.modeMenuPopover .modeItem > svg) {
+  flex-shrink: 0;
+  color: var(--el-text-color-secondary);
+}
 
-    &:hover { background: var(--el-fill-color-light); }
-    &.active { background: var(--el-fill-color); }
+:global(.modeMenuPopover .modeItem:hover) { background: var(--el-fill-color-light); }
+:global(.modeMenuPopover .modeItem.active) { background: var(--el-fill-color); }
 
-    &:focus-visible {
-      outline: 2px solid var(--el-color-primary);
-      outline-offset: -2px;
-    }
+:global(.modeMenuPopover .modeItem:focus-visible) {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}
 
-    .modeText {
-      display: grid;
-      gap: 2px;
-      min-width: 0;
-    }
+:global(.modeMenuPopover .modeText) {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
 
-    .modeName {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 14px;
-      font-weight: 500;
-      line-height: 20px;
+:global(.modeMenuPopover .modeName) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
 
-      em {
-        padding: 0 4px;
-        border-radius: 4px;
-        background: var(--el-color-primary-light-9);
-        color: var(--el-color-primary);
-        font-size: 10px;
-        font-style: normal;
-        font-weight: 600;
-        line-height: 16px;
-      }
-    }
+:global(.modeMenuPopover .modeName em) {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 16px;
+}
 
-    .modeDescription {
-      color: var(--el-text-color-secondary);
-      font-size: 12px;
-      line-height: 16px;
-    }
+:global(.modeMenuPopover .modeDescription) {
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+  line-height: 16px;
+}
 
-    .modeCheck {
-      flex-shrink: 0;
-      margin-top: 2px;
-      margin-left: auto;
-      color: var(--el-color-primary);
-    }
-  }
+:global(.modeMenuPopover .modeCheck) {
+  flex-shrink: 0;
+  color: var(--el-color-primary);
 }
 </style>

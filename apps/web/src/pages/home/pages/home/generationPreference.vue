@@ -418,27 +418,33 @@ async function loadMediaModels() {
   max-width: 100%;
 
   .preferenceButton {
+    width: 100%;
     max-width: 100%;
     min-width: 0;
-    height: 36px;
+    height: 30px;
     margin: 0;
     padding: 0 10px;
     border-radius: calc(var(--ui-radius) * 2);
     background: var(--el-fill-color-light);
     color: var(--el-text-color-regular);
+    font-size: 12px;
 
     > span {
       display: flex;
       align-items: center;
+      justify-content: flex-start;
       gap: 6px;
+      width: 100%;
       min-width: 0;
     }
 
     svg { flex-shrink: 0; }
 
     .preferenceSummary {
+      flex: 1;
       overflow: hidden;
       text-overflow: ellipsis;
+      text-align: left;
       white-space: nowrap;
     }
   }
