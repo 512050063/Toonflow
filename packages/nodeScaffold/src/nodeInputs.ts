@@ -10,6 +10,16 @@ function findNode(nodes: Nodes, id: string) {
   return Array.isArray(nodes) ? nodes.find(node => node.id === id) : nodes.get(id);
 }
 
+function groupConnections(edges: readonly Connection[]) {
+  const groups = new Map<string, Connection[]>();
+  for (const edge of edges) {
+    const group = groups.get(edge.target);
+    if (group) group.push(edge);
+    else groups.set(edge.target, [edge]);
+  }
+  return groups;
+}
+
 export function getTargetSources(targetId: string, targetHandleId: string, nodes: Nodes, edges: Connection[]) {
   const target = findNode(nodes, targetId)?.data?.handles?.find(handle => handle.type === "target" && handle.id === targetHandleId);
   if (!target) return [];
@@ -57,7 +67,7 @@ export function useNodeInputs(canvas = useVueFlow()) {
   const flow = canvas as typeof canvas & { [targetEdgesKey]?: ComputedRef<Map<string, Connection[]>> };
   const { nodeLookup } = canvas;
   // ACT: 按画布共享分组，保留重复边和原顺序；不依赖 VueFlow 会合并重复端点的连接索引。
-  const targetEdges = flow[targetEdgesKey] ?? computed(() => Map.groupBy(canvas.getEdges.value, edge => edge.target));
+  const targetEdges = flow[targetEdgesKey] ?? computed(() => groupConnections(canvas.getEdges.value));
   if (!flow[targetEdgesKey]) Object.defineProperty(flow, targetEdgesKey, { value: targetEdges });
   return {
     getTargetSources: (targetId: string, targetHandleId: string) => getTargetSources(targetId, targetHandleId, nodeLookup.value, targetEdges.value.get(targetId) ?? []),
