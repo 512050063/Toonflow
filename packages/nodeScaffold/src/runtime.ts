@@ -1,3 +1,5 @@
+import "./browserCompatibility";
+
 export { default as nodeSkeleton } from "./nodeSkeleton.vue";
 export { useNode, type NodeOptions } from "./useNode";
 export * from "./connection";
