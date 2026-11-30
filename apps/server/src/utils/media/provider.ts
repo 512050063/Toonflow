@@ -14,6 +14,7 @@ import { isEnabled } from "@/utils/multiTenant/mode";
 import { accountProviderSchema, getAccountProvider, getAccountToken, providerSchema } from "@/utils/ai/provider";
 import type { ProviderSources } from "@/utils/channel/types";
 import { convertAudio } from "@/utils/media/audioProcessor";
+import { createMediaProtocolTools } from "@/utils/media/protocolTools";
 import { createWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { lockWorkspaceFiles, writeWorkspaceFile } from "@/utils/workspace/files";
 
@@ -677,6 +678,7 @@ export async function loadMediaProviderSource(source: string, config: Record<str
       errorMessage: (value: unknown) => mediaErrorMessage(value, providerConfig),
       image: Bun.Image,
       media: createMediaTools(fetchRequest),
+      mediaProtocol: createMediaProtocolTools(),
       audio: { convert: (input: Uint8Array, options: AudioConvertOptions) => convertAudio(input, options, signal) },
       ffmpeg: async () => {
         if (!cwd) throw new Error("当前操作没有工作目录，无法使用 FFmpeg");

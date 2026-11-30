@@ -132,6 +132,11 @@ interface ProviderTools {
     /** 超时毫秒数，缺省 600000（10 分钟）。 */
     timeout?: number;
   }): Promise<{ exitCode: number; stdout: string; stderr: string }>;
+  /**
+   * 中转站协议通用工具：把字段提取、任务轮询、余额读取和计价计算收敛到宿主。
+   * 供应商只保留端点、字段别名、计费方式名称等真正的平台差异。
+   */
+  mediaProtocol: ProviderMediaProtocolTools;
 }
 
 interface ImageRequest extends MediaRequest {
@@ -290,4 +295,99 @@ interface ProviderBalance {
   keyBalance?: number | null;
   totalConsumption?: number;
   totalRecharge?: number;
+}
+
+/** 异步任务轮询参数；状态端点由供应商提供，支持按顺序回退。 */
+interface ProviderWaitTaskOptions {
+  taskId: string;
+  /** 返回状态端点候选列表；遇到 404/405 自动尝试下一个。 */
+  statusUrls: (taskId: string) => string[];
+  headers?: Record<string, string>;
+  timeoutMs?: number;
+  intervalMs?: number;
+  /** 连续失败多少次才放弃，缺省 6。 */
+  maxFailures?: number;
+}
+
+/** 余额响应字段别名；不传时使用常见中转站的默认键名。 */
+interface ProviderBalanceReadOptions {
+  balanceKeys?: readonly string[];
+  unitKeys?: readonly string[];
+  defaultUnit?: string;
+  quotaKeys?: readonly string[];
+  limitKeys?: readonly string[];
+  usedKeys?: readonly string[];
+}
+
+/** 计价渠道字段别名；不传时使用元启 skills pricing 的键名。 */
+interface ProviderBillingFields {
+  active: string;
+  whitelisted: string;
+  excluded: string;
+  method: string;
+  basePrice: string;
+  minPrice: string;
+  discount: string;
+  optionPrices: string;
+  referenceVideoOutputMultiplier: string;
+  outputTokenPrice: string;
+  videoTokenPrice: string;
+  name: string;
+}
+
+/** 计价档位选项字段别名。 */
+interface ProviderBillingOptionFields {
+  param: string;
+  value: string;
+  multiplier: string;
+  addition: string;
+}
+
+/** 单个渠道的计价估算结果。 */
+interface ProviderBillingEstimate {
+  amount: number;
+  method: string;
+  basis: string;
+  group: string;
+  unit: string;
+}
+
+interface ProviderPriceEstimateOptions {
+  groups: readonly unknown[];
+  request: ProviderPriceRequest;
+  /** 计价单位；缺省「额度」。 */
+  unit?: string;
+  fields?: Partial<ProviderBillingFields>;
+  optionFields?: Partial<ProviderBillingOptionFields>;
+  /** 上游计费方式名称到按次/按秒/按 token 的归类。 */
+  methodNames?: { perCall?: readonly string[]; perSecond?: readonly string[]; perToken?: readonly string[] };
+  /** 把生成请求摊平成档位参数表；缺省覆盖时长、分辨率、比例、尺寸、画质等。 */
+  requestValues?: (request: ProviderPriceRequest) => Record<string, unknown>;
+  /** 分辨率到等效 token 数；缺省使用元启的档位表。 */
+  tokensForResolution?: (resolution: string) => number;
+}
+
+interface ProviderMediaProtocolTools {
+  /** 读取响应正文为 JSON；空正文返回 undefined，非法 JSON 返回原文本。 */
+  readJson(response: Response): Promise<unknown>;
+  /** 从响应常见位置提取任务 ID，兼容 id / task_id / taskId / request_id 及 data、task 嵌套。 */
+  pickId(value: unknown, keys?: readonly string[]): string;
+  /** 从 data / images / output 及字符串、url、b64_json 形状提取图片资产。 */
+  pickImageAssets(value: unknown): MediaAsset[];
+  /** 递归提取媒体 URL，跳过输入类字段。 */
+  pickUrls(value: unknown, skipKeys?: readonly string[]): string[];
+  /** 提取任务状态并转为小写，兼容 status / state / task_status / status_group。 */
+  pickStatus(value: unknown): string;
+  /** 是否为任务终态标记 is_final。 */
+  isFinal(value: unknown): boolean;
+  /** 提取失败原因，兼容状态词、error 字段与 success=false。 */
+  pickFailure(value: unknown): string;
+  /** 轮询异步任务直到拿到媒体 URL 或终态。 */
+  waitTask(context: ProviderContext, options: ProviderWaitTaskOptions): Promise<string[]>;
+  /** 从余额响应读取统一余额结构；无法识别时返回 null。 */
+  readBalance(json: unknown, options?: ProviderBalanceReadOptions): ProviderBalance | null;
+  /** 按渠道档位估算消耗，返回所有可用渠道的估算，调用方自行取最低。 */
+  estimatePrice(options: ProviderPriceEstimateOptions): ProviderBillingEstimate[];
+  /** 价格展示格式化。 */
+  formatPrice(value: number): string;
 }
