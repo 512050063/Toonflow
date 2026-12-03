@@ -48,6 +48,71 @@ export default {
     { field: "protocol", title: "接入方式", type: "select", value: __PROTOCOL__, options: [{ value: "openai", label: "直连" }, { value: "async", label: "异步任务" }] }
   ],
   models: __MODELS__,
+  async getBalance() {
+    const base = baseUrl(this.config, __BASE_URL__);
+    const key = apiKey(this.config);
+    const candidates = ["/v1/skills/balance", "/v1/balance", "/api/v1/balance"];
+    for (const path of candidates) {
+      try {
+        const response = await this.tool.fetch(base + path, {
+          headers: { Accept: "application/json", Authorization: "Bearer " + key },
+          signal: this.signal,
+        });
+        if (!response.ok) { await response.body?.cancel?.(); continue; }
+        const json = await readJson(response);
+        const balance = this.tool.mediaProtocol.readBalance(json);
+        if (balance) {
+          cachedBalanceUnit = balance.unit;
+          return balance;
+        }
+      } catch (error) {
+        // ACT: 并非所有中转站都提供余额接口，逐个端点探测，失败不阻断生成。
+      }
+    }
+    return null;
+  },
+  async getPrice(request) {
+    const model = String((request && request.model) || "").trim();
+    if (!model) return null;
+    const base = baseUrl(this.config, __BASE_URL__);
+    const key = apiKey(this.config);
+    const candidates = [
+      "/v1/skills/models/" + encodeURIComponent(model) + "/pricing?status=active",
+      "/v1/models/" + encodeURIComponent(model) + "/pricing",
+    ];
+    for (const path of candidates) {
+      try {
+        const response = await this.tool.fetch(base + path, {
+          headers: { Accept: "application/json", "Accept-Language": "zh-CN", Authorization: "Bearer " + key },
+          signal: this.signal,
+        });
+        if (!response.ok) { await response.body?.cancel?.(); continue; }
+        const json = await readJson(response);
+        if (!json || typeof json !== "object") continue;
+        const groups = Array.isArray(json.channel_groups) ? json.channel_groups : [];
+        if (!groups.length) continue;
+        let unit = cachedBalanceUnit;
+        if (!unit) {
+          try {
+            const balance = await this.getBalance();
+            unit = balance && balance.unit ? balance.unit : "额度";
+          } catch (error) { unit = "额度"; }
+        }
+        const estimates = this.tool.mediaProtocol.estimatePrice({ groups, request, unit });
+        if (json.available_for_this_key === false || !estimates.length) {
+          return { price: "渠道未开通", tips: "当前 API Key 未开通该模型的渠道分组，请在官网 API 密钥管理中为该 Key 补充分组。" };
+        }
+        const best = estimates.reduce((left, right) => right.amount < left.amount ? right : left);
+        const price = "≈ " + this.tool.mediaProtocol.formatPrice(best.amount) + " " + best.unit;
+        const tips = "预计消耗 " + price + "（" + best.method + "计费，" + best.basis + "，" + best.group + " 渠道当前档）。"
+          + "按当前可用渠道的最低价估算，实际扣费以供应商结算为准。";
+        return { price, tips };
+      } catch (error) {
+        // ACT: 无定价接口的中转站返回 null，页面显示“无法计算价格”，不影响生成。
+      }
+    }
+    return null;
+  },
   async generateImage(request) {
     const base = baseUrl(this.config, __BASE_URL__);
     const key = apiKey(this.config);
@@ -112,6 +177,9 @@ export default {
     return videoUrls.map(function (url) { return { type: "url", url: url, mediaType: "video" }; });
   }
 };
+
+// ACT: 余额接口返回的单位在估价时复用，避免不同中转站单位叫法不一致。
+let cachedBalanceUnit = "";
 
 function baseUrl(config, fallback) {
   return String(config.baseUrl || fallback).replace(/\\/+$/, "");

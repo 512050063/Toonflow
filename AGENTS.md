@@ -102,6 +102,14 @@ async function renameJsonFile(path: string, target: string) {
 - 所有请求错误原样抛给调用方处理，JSON 解析失败抛出 `SyntaxError`；不要吞掉写入失败或无条件重试。新增文件的自动编号只处理服务端明确返回的同名冲突。
 - 此封装只负责工作区文件；全局设置继续使用设置接口，项目列表继续由 Pinia 持久化，移除列表项不等于删除工作区文件。
 
+## 媒体供应商扩展规范
+
+- 媒体供应商一平台一个文件，放在 `data/providers/<id>.ts`；文件名与导出的 `id` 必须一致，运行时由 VM 沙箱加载。供应商须 `export default` 对象字面量，禁止 `import`，共享能力只能通过宿主注入的 `this.tool` 取得。
+- 通用中转协议逻辑（响应字段提取、任务 ID/URL/状态/失败原因提取、异步轮询回退、余额读取、按次/按秒/按 token 计价、价格格式化）放在 `apps/server/src/utils/media/protocolTools.ts`，以 `this.tool.mediaProtocol` 注入，不在供应商文件里复制。
+- 供应商文件只保留平台方言：认证头、端点、字段别名、计费方式名称、模型能力与计价单位。接入新中转站时优先通过 `fields`、`optionFields`、`methodNames`、`requestValues` 等覆盖点适配，只有出现新协议时再扩展宿主工具。
+- `getBalance` / `getPrice` 是能力探测：实现了才显示余额和单条估算，未实现保持隐藏。估价只读，不创建任务或扣费；余额单位使用供应商真实单位（元启为「算力」），禁止伪造「积分」占位。
+- 修改供应商方言文件可即时生效；修改宿主协议工具、前端或节点源码必须按对应链路重建。节点 UMD 变更多一步覆盖 `data/nodes/`，并保留旧脚本备份。
+
 ## Server 开发规范
 
 以下规则适用于 `apps/server`，与上面的通用代码规范同时遵守。
