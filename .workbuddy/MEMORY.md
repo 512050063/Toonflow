@@ -5,7 +5,9 @@
 - 仓库通过局域网裸仓 `lan` 在 A/B 两机间同步；GitHub `origin` 仅作备份兜底。
 - A 机：开发工作区 `D:/dev/Toonflow`（WorkBuddy 唯一改代码位置）；部署运行目录 `D:/project/Toonflow`（只跑服务，不直接开发）。
 - B 机：从 `lan` 拉取到本机运行目录。
-- 裸仓路径统一为 `\\<A机IP>\git\Toonflow.git`；脚本用 `%~dp0` 自定位，不写死用户目录。
+- 裸仓路径 `\\192.168.100.26\git\Toonflow.git`（本机 `D:\git\Toonflow.git`，SMB 共享名 `git`）；裸仓已禁强推/删分支。
+- 运行目录计划任务 `ToonflowAutoUpdate` 每 10 分钟 `fetch lan` + `pull --ff-only lan main`，有变更才重建重启；脚本 `.tools/autoUpdate.bat` 用 `%~dp0` 自定位、显式探测 git.exe，脏工作区/失败时写日志跳过。
+- 脚本用 `%~dp0` 自定位，不写死用户目录；Skill 只用用户级 `~/.workbuddy/skills`。
 - 提交必须由用户确认，禁止自动 `add -A commit`；禁止强推，冲突先 pull 解决。
 
 ## 技术栈与运行
