@@ -35,9 +35,9 @@
 <script setup lang="ts">
 import { translate } from "@toonflow/i18n/vue";
 import type { Component } from "vue";
-import { IconChevronRight, IconCube, IconPhoto, IconSparkles, IconVector, IconVideo } from "@tabler/icons-vue";
+import { IconChevronRight, IconPhoto, IconSparkles, IconVector, IconVideo } from "@tabler/icons-vue";
 
-type CreationFeature = "video" | "canvas" | "agent" | "trumanMap" | "image";
+type CreationFeature = "video" | "canvas" | "agent" | "image";
 interface CreativeTool {
   id: string;
   label: string;
@@ -55,7 +55,6 @@ const capabilityCards: { id: CreationFeature; title: string; description: string
   { id: "video", title: "视频生成", description: "自由画布，按镜头生成短片", icon: IconVideo },
   { id: "canvas", title: "自由画布", description: "无限画布，沉浸式搭建创作工作流", icon: IconVector },
   { id: "agent", title: "短剧 Agent", description: "从灵感到分镜，Agent 全程参与创作", icon: IconSparkles },
-  { id: "trumanMap", title: "智能预演", description: "整组镜头一键预演，降低抽卡率", icon: IconCube },
   { id: "image", title: "图片生成", description: "多场景创作，角色三视图与场景图", icon: IconPhoto },
 ];
 
@@ -138,7 +137,6 @@ const creativeTools: CreativeTool[] = [
         color: var(--el-color-primary);
 
         &.canvas { background: color-mix(in srgb, var(--el-color-success) 12%, transparent); color: var(--el-color-success); }
-        &.trumanMap { background: color-mix(in srgb, var(--el-color-warning) 14%, transparent); color: var(--el-color-warning); }
       }
 
       .cardBody {

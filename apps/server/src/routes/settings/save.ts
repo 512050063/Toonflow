@@ -50,20 +50,30 @@ export default router.put("/", validateFields({ expectedRevision: z.number().int
     u.removeLegacySettings(settings);
     u.cleanNodeMenuSettings(settings);
     const previousSettings = u.conf.get("settings", {});
-    const previousAccount = previousSettings.toonflowAccount as { token?: unknown } | null | undefined;
+    const scope = u.localAccountScope.currentLocalAccount();
+    const previousScoped = scope ? u.localAccountScope.readAccountSettings(scope.key) ?? {} : null;
+    const previousAccount = (previousScoped ?? previousSettings).toonflowAccount as { token?: unknown } | null | undefined;
     const nextAccount = settings.toonflowAccount as { token?: unknown } | null | undefined;
     if (!nextAccount?.token || nextAccount.token !== previousAccount?.token) settings.toonflowProvider = null;
     const network = settings.network !== undefined || previousSettings.network !== undefined
       ? await u.network.prepareNetwork(settings.network) : undefined;
     const commit = () => {
       // 开关只由超管接口修改；异步准备完成后读取最新值，避免其他页面的旧快照覆盖。
+      if (scope) {
+        const global = { ...previousSettings, ...u.localAccountScope.withoutAccountFields(settings) };
+        global.multiTenantEnabled = u.multiTenant.isEnabled();
+        u.conf.set("settings", global);
+        u.localAccountScope.writeAccountSettings(scope.key, { ...previousScoped, ...u.localAccountScope.pickAccountFields(settings) });
+        return;
+      }
       settings.multiTenantEnabled = u.multiTenant.isEnabled();
       u.conf.set("settings", settings);
     };
     if (network) u.network.configureNetwork(network, undefined, commit);
     else commit();
     await u.mcpRuntime.reloadMcpRuntime();
-    return { customProviders: settings.customProviders ?? [], mediaProviderConfigs: settings.mediaProviderConfigs ?? {}, toonflowProvider: settings.toonflowProvider ?? null,
+    const scoped = scope ? u.localAccountScope.readAccountSettings(scope.key) ?? {} : settings;
+    return { customProviders: scoped.customProviders ?? [], mediaProviderConfigs: scoped.mediaProviderConfigs ?? {}, toonflowProvider: scoped.toonflowProvider ?? null,
       aiModels: await u.ai.listAiModels(), nodeMenu: u.conf.get("settings.general.nodeMenu") ?? null, multiTenantEnabled: u.multiTenant.isEnabled() };
   });
   saveQueue = saving.then(() => {}, () => {});

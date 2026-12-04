@@ -239,6 +239,19 @@ async function loadHistory(openLatest = false) {
     history.value = data.data;
     // 首条回复结束前会话可能尚未落盘，仍允许从历史菜单切回。
     for (const item of conversations.value) if (item.file) setSessionFile(item, item.file);
+    // 侧栏项目树点选的会话优先打开；只消费一次，避免重复加载覆盖用户切换。
+    const requestedSession = workspaceStore.pendingSessionFile;
+    if (requestedSession) {
+      workspaceStore.pendingSessionFile = null;
+      const session = await readConversation(directory, requestedSession);
+      if (currentRequest !== requestId) return;
+      if (!history.value.some(entry => entry.file === session.file)) {
+        history.value.unshift({ file: session.file, name: session.name, modified: new Date().toISOString(), messageCount: session.messages.length });
+      }
+      showConversation(session);
+      initialized.value = true;
+      return;
+    }
     if (openLatest) {
       const session = !workspaceStore.pendingAgentMessage && data.data[0] ? await readConversation(directory, data.data[0].file) : null;
       if (currentRequest !== requestId) return;

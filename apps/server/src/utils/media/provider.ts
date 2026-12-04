@@ -10,6 +10,7 @@ import { parse, parseExpression } from "@babel/parser";
 import { z } from "zod";
 import { getRuntimePlatform } from "@/lib/platform";
 import conf from "@/utils/conf";
+import { effectiveApiKey } from "@/utils/localAccountScope";
 import { isEnabled } from "@/utils/multiTenant/mode";
 import { accountProviderSchema, getAccountProvider, getAccountToken, providerSchema } from "@/utils/ai/provider";
 import type { ProviderSources } from "@/utils/channel/types";
@@ -560,7 +561,7 @@ export async function saveMediaProvider(fileName: string, content: string | z.in
 }
 
 function getMediaProviderApiKey(id: string) {
-  const value: unknown = conf.get(`settings.mediaProviderConfigs.${id}.apiKey`);
+  const value: unknown = effectiveApiKey(id);
   return typeof value === "string" ? value.trim().replace(/^Bearer(?:\s+|$)/i, "").trim() : "";
 }
 

@@ -3,7 +3,8 @@ dist/
 /build/
 /data/
 /.tools/
-/.workbuddy/
+/.workbuddy/*
+!/.workbuddy/MEMORY.md
 /.tmp_readme.md
 /.tmp_tree.json
 /work/

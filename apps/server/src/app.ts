@@ -91,6 +91,12 @@ export async function createApp({
   const { initializeMultiTenantRuntime, multiTenantAccess } = await import("@/utils/multiTenant/runtime");
   initializeMultiTenantRuntime(app);
   app.use(multiTenantAccess);
+  const { runWithLocalAccount, localAccountFromRequest, ensureAccountSettings } = await import("@/utils/localAccountScope");
+  app.use((req, res, next) => {
+    const scope = localAccountFromRequest(req);
+    if (scope) ensureAccountSettings(scope.key);
+    runWithLocalAccount(scope, () => next());
+  });
   const { initializePluginServerRuntime } = await import("@/utils/pluginServer");
   initializePluginServerRuntime(app);
   app.use("/api/pluginServer/message", express.json({ limit: "12mb" }));

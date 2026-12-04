@@ -10,6 +10,15 @@
         <el-button size="small" aria-label="设置默认打开方式" @click="associationsVisible = true">设置</el-button>
       </div>
     </section>
+    <section class="settingSection" aria-labelledby="defaultProjectPathTitle">
+      <div class="settingHeader">
+        <div class="settingInfo">
+          <h3 id="defaultProjectPathTitle">默认项目路径</h3>
+          <p class="description">{{ generalSettings.defaultProjectDirectory || '未设置；侧栏「+」新建项目时在此目录下创建文件夹' }}</p>
+        </div>
+        <el-button size="small" aria-label="设置默认项目路径" @click="chooseDefaultProjectDirectory">设置</el-button>
+      </div>
+    </section>
     <section class="settingSection" aria-labelledby="startupTitle">
       <div class="settingHeader">
         <div class="settingInfo">
@@ -108,6 +117,7 @@
     <nodeMenuSettings />
     <canvasShortcuts />
     <extensionAssociationsDialog v-if="!publicWeb" v-model="associationsVisible" />
+    <workspacePicker ref="defaultProjectPicker" hideTrigger />
   </div>
 </template>
 
@@ -118,14 +128,21 @@ import { defaultUiSettings, generalSettings, uiSettings, updateGeneralSettings, 
 import { currentUser, publicWeb } from "@/stores/multiTenant";
 import { getNotificationPermission, requestNotificationPermission } from "@/lib/notification";
 import { actualPlatform } from "@/lib/platform";
+import workspacePicker from "@/pages/home/workspacePicker.vue";
 import ui from "./ui.vue";
 import canvasShortcuts from "./canvasShortcuts.vue";
 import nodeMenuSettings from "./nodeMenuSettings.vue";
 import extensionAssociationsDialog from "./extensionAssociationsDialog.vue";
 
 const associationsVisible = ref(false);
+const defaultProjectPicker = ref<InstanceType<typeof workspacePicker>>();
 const notificationPermission = ref(getNotificationPermission());
 const requestingPermission = ref(false);
+
+async function chooseDefaultProjectDirectory() {
+  const directory = await defaultProjectPicker.value?.chooseDirectory();
+  if (directory) updateGeneralSettings({ defaultProjectDirectory: directory });
+}
 
 function refreshNotificationPermission() {
   notificationPermission.value = getNotificationPermission();

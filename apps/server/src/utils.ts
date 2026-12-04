@@ -39,6 +39,7 @@ import * as network from "@/utils/network";
 import * as channel from "@/utils/channel";
 import * as multiTenant from "@/utils/multiTenant";
 import * as localAuth from "@/utils/localAuth";
+import * as localAccountScope from "@/utils/localAccountScope";
 import * as pluginServer from "@/utils/pluginServer";
 
 export default {
@@ -85,5 +86,6 @@ export default {
   channel,
   multiTenant,
   localAuth,
+  localAccountScope,
   pluginServer,
 };

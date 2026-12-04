@@ -19,5 +19,7 @@ export default router.get("/", async (req, res) => {
   }
   const removedLegacySettings = u.removeLegacySettings(settings);
   if (u.cleanNodeMenuSettings(settings) || removedLegacySettings) u.conf.set("settings", settings);
-  res.json(success({ ...settings, multiTenantEnabled: u.multiTenant.isEnabled() }));
+  const account = u.localAccountScope.currentLocalAccount();
+  const saved = account ? u.localAccountScope.readAccountSettings(account.key) : null;
+  res.json(success({ ...settings, ...(saved ? u.localAccountScope.pickAccountFields(saved) : {}), multiTenantEnabled: u.multiTenant.isEnabled() }));
 });

@@ -1,10 +1,7 @@
 <template>
   <div class="homePanel">
     <section class="creationPanel" aria-label="创建项目">
-      <div class="brand">
-        <el-image class="brandLogo" :src="logoUrl" fit="contain" alt="Toonflow" />
-        <h1>和 Toonflow Agent 聊聊创作想法</h1>
-      </div>
+      <h1 class="heroTitle">今天想让 Agent 完成什么？</h1>
       <button class="imitateHint" type="button" :disabled="disabled" @click="attachmentInput?.click()">
         <span>刷到想模仿的视频？发抖音链接或上传给助手，一键做同款</span>
         <span class="manualLink" role="link" @click.stop="openManual">产品手册<icon-arrow-up-right :size="13" aria-hidden="true" /></span>
@@ -60,7 +57,7 @@
                 <generationPreference ref="preferencePanel" v-model="preference" :mode="mode" :disabled="disabled" />
               </div>
               <div class="composerMeta">
-                <span v-if="balanceText" class="creditBadge" :title="`媒体供应商余额：${balanceText}`"><icon-diamond :size="13" class="creditDiamond" aria-hidden="true" />{{ balanceText }}</span>
+                <span v-if="isLoggedIn && balanceText" class="creditBadge" :title="`媒体供应商余额：${balanceText}`"><icon-diamond :size="13" class="creditDiamond" aria-hidden="true" />{{ balanceText }}</span>
               </div>
               <el-button class="sendButton" type="primary" circle :icon="IconArrowUp" :loading="loading" :disabled="disabled" aria-label="发送" @click="submit()" />
             </div>
@@ -75,16 +72,6 @@
       </div>
     </section>
     <featureCards :disabled="disabled" @select="selectFeature" @tool="applyCreativeTool" />
-    <section class="previewSection" aria-labelledby="homeProjectsTitle">
-      <div class="sectionHeader">
-        <h2 id="homeProjectsTitle">项目</h2>
-        <button class="moreButton" type="button" @click="emit('showSection', 'projects')">更多<icon-chevron-right :size="16" aria-hidden="true" /></button>
-      </div>
-      <div class="previewGrid">
-        <projectLaunchCard :disabled="disabled" :loading="loading" @create="emit('create')" />
-        <projectCard v-for="project in recentProjects" :key="project.directory" :project="project" :disabled="disabled" @select="emit('open', project)" />
-      </div>
-    </section>
     <section v-if="exploreProjects.length" class="previewSection" aria-labelledby="homeExploreTitle">
       <div class="sectionHeader">
         <h2 id="homeExploreTitle">探索</h2>
@@ -108,20 +95,18 @@ import { IconArrowUp, IconArrowUpRight, IconAt, IconChevronDown, IconChevronUp, 
 import attachmentList from "@/components/agent/attachmentList.vue";
 import { createPastedTextFile, readTextAttachment } from "@/components/agent/textAttachments";
 import type { AgentAttachment } from "@/components/agent/types";
-import logoUrl from "@toonflow/assets/logo.svg";
 import { providerBalances, useProviderBalances } from "@/lib/providerBilling";
 import { useWorkspaceStore, type Project } from "@/stores/workspace";
+import { isLoggedIn } from "@/stores/auth";
 import http from "@/lib/http";
 import generationPreference from "./generationPreference.vue";
 import featureCards from "./featureCards.vue";
 import skillPicker from "./skillPicker.vue";
-import projectCard from "../projects/projectCard.vue";
-import projectLaunchCard from "../projects/projectLaunchCard.vue";
 import exploreCard from "../explore/exploreCard.vue";
 import exploreDetail from "../explore/exploreDetail.vue";
 
 type CreationMode = "agent" | "image" | "video" | "audio";
-type CreationFeature = CreationMode | "canvas" | "trumanMap" | "imitate" | "creative";
+type CreationFeature = CreationMode | "canvas" | "imitate" | "creative";
 
 const props = defineProps<{ disabled: boolean; loading: boolean }>();
 const emit = defineEmits<{
@@ -132,7 +117,6 @@ const emit = defineEmits<{
 }>();
 const workspaceStore = useWorkspaceStore();
 const pageLifetime = new AbortController();
-const recentProjects = computed(() => [...workspaceStore.projectList].sort((left, right) => right.lastOpenedAt - left.lastOpenedAt).slice(0, 3));
 const exploreProjects = shallowRef<ExploreProject[]>([]);
 const selectedProjectId = ref("");
 const preferencePanel = ref<InstanceType<typeof generationPreference>>();
@@ -226,7 +210,6 @@ function startCanvas() {
 function selectFeature(feature: CreationFeature) {
   if (props.disabled) return;
   if (feature === "canvas") return startCanvas();
-  if (feature === "trumanMap") return emit("showSection", "trumanMap");
   if (feature === "imitate") {
     mode.value = "agent";
     prompt.value = "刷到想模仿的视频？发抖音链接或上传给助手，一键做同款";
@@ -460,30 +443,13 @@ async function restoreAttachment(index: number) {
     max-width: 860px;
     margin: 0 auto 56px;
 
-    .brand {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: clamp(8px, 1vw, 12px);
-      margin-bottom: 28px;
-
-      .brandLogo {
-        flex-shrink: 0;
-        width: clamp(28px, 3.4vw, 44px);
-        height: clamp(28px, 3.4vw, 44px);
-
-        .dark & {
-          filter: invert(1);
-        }
-      }
-
-      h1 {
-        margin: 0;
-        font-size: clamp(22px, 3vw, 34px);
-        font-weight: 500;
-        line-height: 1.3;
-        letter-spacing: -0.5px;
-      }
+    .heroTitle {
+      margin: 0 0 28px;
+      font-size: clamp(22px, 3vw, 34px);
+      font-weight: 500;
+      line-height: 1.3;
+      letter-spacing: -0.5px;
+      text-align: center;
     }
 
     .imitateHint {
